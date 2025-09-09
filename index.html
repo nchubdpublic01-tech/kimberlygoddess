@@ -1,0 +1,437 @@
+
+import React, { useState, useEffect, useCallback } from 'react';
+import ReactDOM from 'react-dom/client';
+
+// =================================================================================
+// TYPES
+// Originally from types.ts
+// =================================================================================
+
+export enum InsectType {
+  BENEFICIAL = 'beneficial',
+  HARMFUL = 'harmful',
+}
+
+export interface Insect {
+  name: string;
+  displayName: string;
+  type: InsectType;
+  icon: React.ReactNode;
+}
+
+export interface CardData extends Insect {
+  id: number;
+}
+
+
+// =================================================================================
+// CONSTANTS
+// Originally from constants.tsx
+// =================================================================================
+
+export const LeafIcon: React.FC<{className?: string}> = ({className}) => (
+    <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M11.635 2.246a1 1 0 0 1 1.253.272l2.93 4.101a.75.75 0 0 0 .937.243l3.24-1.296a1 1 0 0 1 1.258.835l.89 4.896a1 1 0 0 1-.948 1.13l-4.72.858a.75.75 0 0 0-.493.493l-.858 4.72a1 1 0 0 1-1.13.948l-4.896-.89a1 1 0 0 1-.835-1.258l1.296-3.24a.75.75 0 0 0-.243-.937l-4.1-2.93a1 1 0 0 1-.273-1.253l2.858-5.145a1 1 0 0 1 1.23-.554l5.433 1.94a.75.75 0 0 0 .62-.058L11.635 2.246z" />
+    </svg>
+);
+
+export const INSECT_CARDS: Insect[] = [
+  {
+    name: 'Bee',
+    displayName: 'Bee',
+    type: InsectType.BENEFICIAL,
+    icon: <div className="text-5xl">🐝</div>,
+  },
+  {
+    name: 'Ladybug',
+    displayName: 'Ladybug',
+    type: InsectType.BENEFICIAL,
+    icon: <div className="text-5xl">🐞</div>,
+  },
+  {
+    name: 'Butterfly',
+    displayName: 'Butterfly',
+    type: InsectType.BENEFICIAL,
+    icon: <div className="text-5xl">🦋</div>,
+  },
+  {
+    name: 'Spider',
+    displayName: 'Spider',
+    type: InsectType.BENEFICIAL,
+    icon: <div className="text-5xl">🕷️</div>,
+  },
+  {
+    name: 'Beetle',
+    displayName: 'Beetle',
+    type: InsectType.BENEFICIAL,
+    icon: <div className="text-5xl">🪲</div>,
+  },
+  {
+    name: 'Worm',
+    displayName: 'Worm',
+    type: InsectType.BENEFICIAL,
+    icon: <div className="text-5xl">🪱</div>,
+  },
+  {
+    name: 'Ant',
+    displayName: 'Ant',
+    type: InsectType.HARMFUL,
+    icon: <div className="text-5xl">🐜</div>,
+  },
+  {
+    name: 'Grasshopper',
+    displayName: 'Grasshopper',
+    type: InsectType.HARMFUL,
+    icon: <div className="text-5xl">🦗</div>,
+  },
+  {
+    name: 'Caterpillar',
+    displayName: 'Caterpillar',
+    type: InsectType.HARMFUL,
+    icon: <div className="text-5xl">🐛</div>,
+  },
+  {
+    name: 'Mosquito',
+    displayName: 'Mosquito',
+    type: InsectType.HARMFUL,
+    icon: <div className="text-5xl">🦟</div>,
+  },
+];
+
+
+// =================================================================================
+// COMPONENTS
+// =================================================================================
+
+// --- Card Component (from components/Card.tsx) ---
+interface CardProps {
+  cardData: CardData;
+  isFlipped: boolean;
+  isMatched: boolean;
+  onClick: () => void;
+  isDisabled: boolean;
+}
+
+const Card: React.FC<CardProps> = ({ cardData, isFlipped, isMatched, onClick, isDisabled }) => {
+  const isRevealed = isFlipped || isMatched;
+
+  const cardBaseClasses = 'w-full aspect-square rounded-lg shadow-md cursor-pointer transition-all duration-500';
+  const cardPerspectiveClasses = '[transform-style:preserve-3d]';
+  const cardFaceClasses = 'absolute w-full h-full flex flex-col items-center justify-center p-2 rounded-lg [backface-visibility:hidden]';
+  
+  const frontBgColor = cardData.type === InsectType.BENEFICIAL ? 'bg-green-100' : 'bg-red-100';
+  const frontBorderColor = cardData.type === InsectType.BENEFICIAL ? 'border-green-500' : 'border-red-500';
+
+  return (
+    <div className="w-full aspect-square [perspective:1000px]" onClick={isDisabled ? undefined : onClick}>
+      <div className={`${cardBaseClasses} ${cardPerspectiveClasses} ${isRevealed ? '[transform:rotateY(180deg)]' : ''} ${isMatched ? 'cursor-default ring-4 ring-yellow-400' : 'hover:scale-105'}`}>
+        {/* Card Back */}
+        <div className={`${cardFaceClasses} bg-lime-600 text-white`}>
+          <LeafIcon className="w-1/2 h-1/2 text-lime-400" />
+        </div>
+
+        {/* Card Front */}
+        <div className={`${cardFaceClasses} ${frontBgColor} border-4 ${frontBorderColor} [transform:rotateY(180deg)]`}>
+            {cardData.icon}
+            <span className="text-xs sm:text-sm font-bold mt-1 text-center text-gray-700">{cardData.displayName}</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// --- GameBoard Component (from components/GameBoard.tsx) ---
+interface GameBoardProps {
+  cards: CardData[];
+  flippedIndices: number[];
+  matchedNames: string[];
+  onCardClick: (index: number) => void;
+  isChecking: boolean;
+}
+
+const GameBoard: React.FC<GameBoardProps> = ({ cards, flippedIndices, matchedNames, onCardClick, isChecking }) => {
+  return (
+    <div className="flex-1 grid grid-cols-4 sm:grid-cols-5 gap-2 sm:gap-4 p-4 bg-lime-200 bg-opacity-40 rounded-2xl shadow-lg w-full max-w-2xl lg:max-w-none mx-auto">
+      {cards.map((card, index) => (
+        <Card
+          key={card.id}
+          cardData={card}
+          isFlipped={flippedIndices.includes(index)}
+          isMatched={matchedNames.includes(card.name)}
+          onClick={() => onCardClick(index)}
+          isDisabled={isChecking && !flippedIndices.includes(index)}
+        />
+      ))}
+    </div>
+  );
+};
+
+
+// --- GameStatus Component (from components/GameStatus.tsx) ---
+interface GameStatusProps {
+  score: number;
+  turns: number;
+  onRestart: () => void;
+  timeLeft: number;
+}
+
+const StatBox: React.FC<{ label: string; value: string | number; className?: string }> = ({ label, value, className }) => (
+    <div className={`bg-white rounded-xl p-4 text-center shadow-lg ${className}`}>
+        <p className="text-sm font-medium text-gray-500">{label}</p>
+        <p className="font-paytone text-4xl text-gray-800">{value}</p>
+    </div>
+);
+
+const GameStatus: React.FC<GameStatusProps> = ({ score, turns, onRestart, timeLeft }) => {
+  const minutes = Math.floor(timeLeft / 60);
+  const seconds = timeLeft % 60;
+  const timeDisplay = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+  
+  return (
+    <div className="w-full lg:w-64 grid grid-cols-2 lg:grid-cols-1 gap-4 p-4 bg-lime-200 bg-opacity-40 rounded-2xl shadow-lg">
+        <StatBox label="Time" value={timeDisplay} className="text-sky-600 col-span-2 lg:col-span-1" />
+        <StatBox label="Score" value={score} className="text-green-600" />
+        <StatBox label="Turns" value={turns} className="text-amber-600" />
+        <button
+            onClick={onRestart}
+            className="w-full col-span-2 lg:col-span-1 bg-green-600 text-white font-bold py-3 px-4 rounded-xl shadow-lg hover:bg-green-700 focus:outline-none focus:ring-4 focus:ring-green-300 transition-all duration-300 ease-in-out transform hover:-translate-y-1"
+        >
+            Restart
+        </button>
+    </div>
+  );
+};
+
+// --- GameOverModal Component (from components/GameOverModal.tsx) ---
+interface GameOverModalProps {
+  reason: 'win' | 'timeup' | null;
+  score: number;
+  turns: number;
+  onRestart: () => void;
+}
+
+const GameOverModal: React.FC<GameOverModalProps> = ({ reason, score, turns, onRestart }) => {
+  if (!reason) {
+    return null;
+  }
+
+  const isWin = reason === 'win';
+  const title = isWin ? "Good Job!" : "Time's Up!";
+  const message = isWin ? "You found all the matches!" : "Better luck next time!";
+  const titleColor = isWin ? "text-green-700" : "text-amber-700";
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4 transition-opacity duration-300">
+      <div className="bg-lime-50 rounded-2xl shadow-2xl p-8 text-center max-w-sm w-full transform transition-all scale-95 animate-modal-pop-in">
+        <h2 className={`font-paytone text-4xl ${titleColor} mb-2`}>{title}</h2>
+        <p className="text-gray-600 mb-6 text-lg">{message}</p>
+        
+        <div className="flex justify-around mb-8">
+            <div className="text-center">
+                <p className="text-sm font-medium text-gray-500">Final Score</p>
+                <p className="font-paytone text-5xl text-green-600">{score}</p>
+            </div>
+            <div className="text-center">
+                <p className="text-sm font-medium text-gray-500">Total Turns</p>
+                <p className="font-paytone text-5xl text-amber-600">{turns}</p>
+            </div>
+        </div>
+        
+        <button
+          onClick={onRestart}
+          className="w-full bg-green-600 text-white font-bold py-4 px-6 rounded-xl shadow-lg hover:bg-green-700 focus:outline-none focus:ring-4 focus:ring-green-300 transition-all duration-300 ease-in-out transform hover:-translate-y-1 text-lg"
+        >
+          Play Again
+        </button>
+      </div>
+      <style>{`
+        @keyframes modal-pop-in {
+          0% { transform: scale(0.9); opacity: 0; }
+          100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-modal-pop-in {
+            animation: modal-pop-in 0.3s ease-out forwards;
+        }
+      `}</style>
+    </div>
+  );
+};
+
+
+// =================================================================================
+// MAIN APP COMPONENT
+// Originally from App.tsx
+// =================================================================================
+
+const shuffleArray = <T,>(array: T[]): T[] => {
+  return array.sort(() => Math.random() - 0.5);
+};
+
+// --- Sound Effects ---
+// Create audio elements for sound effects.
+const flipSound = new Audio('https://actions.google.com/sounds/v1/cards/card_flip.ogg');
+const scoreSound = new Audio('https://actions.google.com/sounds/v1/cartoon/magic_chime.ogg'); // More cheerful score sound
+const gameOverWinSound = new Audio('https://actions.google.com/sounds/v1/events/video_game_win.ogg'); // More accomplished win sound
+const gameOverLoseSound = new Audio('https://actions.google.com/sounds/v1/crowds/crowd_applause.ogg'); // Cheering sound for time up
+
+// Helper function to play sounds, handling potential browser restrictions.
+const playSound = (audio: HTMLAudioElement) => {
+    audio.currentTime = 0;
+    audio.play().catch(e => console.error("Error playing sound:", e));
+};
+// --- End Sound Effects ---
+
+const App: React.FC = () => {
+  const [cards, setCards] = useState<CardData[]>([]);
+  const [flippedIndices, setFlippedIndices] = useState<number[]>([]);
+  const [matchedNames, setMatchedNames] = useState<string[]>([]);
+  const [score, setScore] = useState<number>(0);
+  const [turns, setTurns] = useState<number>(0);
+  const [isChecking, setIsChecking] = useState<boolean>(false);
+  const [gameOverReason, setGameOverReason] = useState<'win' | 'timeup' | null>(null);
+  const [timeLeft, setTimeLeft] = useState(90);
+  const [isTimerRunning, setIsTimerRunning] = useState(false);
+
+  const totalPairs = INSECT_CARDS.length;
+
+  const initializeGame = useCallback(() => {
+    const gameCards: Insect[] = [...INSECT_CARDS, ...INSECT_CARDS];
+    const shuffledCards = shuffleArray(gameCards).map((insect, index) => ({
+      ...insect,
+      id: index,
+    }));
+    setCards(shuffledCards);
+    setFlippedIndices([]);
+    setMatchedNames([]);
+    setScore(0);
+    setTurns(0);
+    setIsChecking(false);
+    setGameOverReason(null);
+    setTimeLeft(90);
+    setIsTimerRunning(false); // Timer does not start until the first click
+  }, []);
+
+  useEffect(() => {
+    initializeGame();
+  }, [initializeGame]);
+
+  // Timer countdown effect
+  useEffect(() => {
+    if (!isTimerRunning || gameOverReason) {
+      return;
+    }
+    if (timeLeft <= 0) {
+      setIsTimerRunning(false);
+      setGameOverReason('timeup');
+      playSound(gameOverLoseSound);
+      return;
+    }
+    const timerId = setInterval(() => {
+      setTimeLeft(prevTime => prevTime - 1);
+    }, 1000);
+    return () => clearInterval(timerId);
+  }, [timeLeft, isTimerRunning, gameOverReason]);
+
+
+  // Effect for checking card matches
+  useEffect(() => {
+    if (flippedIndices.length === 2) {
+      setIsChecking(true);
+      setTurns(prevTurns => prevTurns + 1);
+
+      const [firstIndex, secondIndex] = flippedIndices;
+      const firstCard = cards[firstIndex];
+      const secondCard = cards[secondIndex];
+
+      if (firstCard.name === secondCard.name) {
+        setMatchedNames(prev => [...prev, firstCard.name]);
+        if (firstCard.type === InsectType.BENEFICIAL) {
+          setScore(prevScore => prevScore + 10);
+          playSound(scoreSound);
+        }
+        setFlippedIndices([]);
+        setIsChecking(false);
+      } else {
+        setTimeout(() => {
+          setFlippedIndices([]);
+          setIsChecking(false);
+        }, 1200);
+      }
+    }
+  }, [flippedIndices, cards]);
+
+  // Effect for checking win condition
+  useEffect(() => {
+    if (matchedNames.length > 0 && matchedNames.length === totalPairs) {
+      setIsTimerRunning(false);
+      playSound(gameOverWinSound);
+      setTimeout(() => {
+        setGameOverReason('win');
+      }, 500);
+    }
+  }, [matchedNames, totalPairs]);
+  
+  const handleCardClick = (index: number) => {
+    if (gameOverReason || isChecking || flippedIndices.includes(index) || matchedNames.includes(cards[index].name)) {
+      return;
+    }
+
+    // Start timer on the first click of the game
+    if (!isTimerRunning) {
+      setIsTimerRunning(true);
+    }
+
+    playSound(flipSound);
+    setFlippedIndices(prev => [...prev, index]);
+  };
+
+  return (
+    <div className="min-h-screen bg-lime-50 bg-opacity-50 flex flex-col items-center justify-center p-4 text-gray-800">
+       <div className="text-center mb-6">
+        <h1 className="font-paytone text-4xl md:text-6xl text-green-700 tracking-wider">Insect Match</h1>
+        <h2 className="text-2xl md:text-4xl text-amber-600 font-bold">Memory Game</h2>
+        <p className="text-gray-600 mt-2 max-w-2xl mx-auto">Flip the cards to match helpful insects and score points! Matching harmful insects gets you no points.</p>
+      </div>
+
+      <div className="w-full max-w-4xl flex flex-col lg:flex-row items-center lg:items-start gap-8">
+        <GameStatus score={score} turns={turns} onRestart={initializeGame} timeLeft={timeLeft} />
+        <GameBoard
+          cards={cards}
+          flippedIndices={flippedIndices}
+          matchedNames={matchedNames}
+          onCardClick={handleCardClick}
+          isChecking={isChecking}
+        />
+      </div>
+
+      <footer className="text-center text-gray-500 mt-8 text-sm">
+        <p>&copy; {new Date().getFullYear()} React Gemini Creations. All rights reserved.</p>
+      </footer>
+
+      <GameOverModal
+        reason={gameOverReason}
+        score={score}
+        turns={turns}
+        onRestart={initializeGame}
+      />
+    </div>
+  );
+};
+
+
+// =================================================================================
+// RENDER APP
+// Originally from index.tsx
+// =================================================================================
+
+const rootElement = document.getElementById('root');
+if (!rootElement) {
+  throw new Error("Could not find root element to mount to");
+}
+
+const root = ReactDOM.createRoot(rootElement);
+root.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
